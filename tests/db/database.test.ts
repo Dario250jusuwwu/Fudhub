@@ -86,12 +86,18 @@ describe("segurança (RLS)", () => {
     await expectError(as(db, "anon", "update products set price = 1"), /permission denied/);
     const r = await as(db, USER, "update products set price = 1 returning id");
     expect(r).toEqual([]);
-    expect(await as(db, USER, "update inventory set quantity = 9999 returning ingredient_id")).toEqual([]);
+    await expectError(as(db, USER, "update inventory set quantity = 9999"), /permission denied/);
     expect(await as(db, USER, "update ingredients set unit_cost = 0 returning id")).toEqual([]);
     await expectError(as(db, USER, "insert into orders (idempotency_key, fulfillment, customer_name, customer_phone, subtotal, total) values ('xxxxxxxxx','entrega','a','1',1,1)"), /row-level security/);
     await expectError(as(db, USER, "select admin_stock_movement($1,'entrada',5)", [ids.pao]), /sem_permissao/);
     await expectError(as(db, "anon", "select admin_set_order_status(gen_random_uuid(),'confirmado')"), /permission denied/);
     expect((await one("select price::text p from products where id=$1", [ids.burger]))!.p).toBe("100.00");
+  });
+  it("nem o admin altera stock, caixa ou pagamentos sem passar pelas funções (histórico garantido)", async () => {
+    await expectError(as(db, ADMIN, "update inventory set quantity = 999"), /permission denied/);
+    await expectError(as(db, ADMIN, "insert into cash_movements (direction, amount, source) values ('entrada', 1, 'ajuste')"), /permission denied/);
+    await expectError(as(db, ADMIN, "update payments set status = 'confirmado'"), /permission denied/);
+    expect((await as(db, ADMIN, "select * from inventory")).length).toBeGreaterThan(0);
   });
   it("promoções com código ficam escondidas do público", async () => {
     await as(db, ADMIN, "insert into promotions (name, kind, value, code) values ('Secreta', 'percent', 10, 'SEGREDO')");

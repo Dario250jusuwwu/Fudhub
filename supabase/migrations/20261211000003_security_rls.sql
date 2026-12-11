@@ -46,6 +46,18 @@ begin
   end loop;
 end $$;
 
+-- tabelas que só mudam através de funções (stock, caixa, pagamentos, histórico): admin só lê
+do $$
+declare t text;
+begin
+  foreach t in array array['inventory','stock_movements','cash_movements','payments','order_status_history'] loop
+    execute format('drop policy if exists admin_all on public.%I', t);
+    execute format('drop policy if exists admin_read on public.%I', t);
+    execute format('create policy admin_read on public.%I for select to authenticated using (public.is_admin())', t);
+    execute format('revoke insert, update, delete on public.%I from authenticated', t);
+  end loop;
+end $$;
+
 -- leitura pública do catálogo
 drop policy if exists public_read on public.categories;
 create policy public_read on public.categories for select to anon, authenticated using (active);
