@@ -1,0 +1,17 @@
+{
+  "name": "FUD HUB — Fast food",
+  "short_name": "FUD HUB",
+  "description": "Pedidos rápidos. Comida deliciosa. Entrega fácil.",
+  "lang": "pt-MZ",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0b0c",
+  "theme_color": "#e3121b",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
