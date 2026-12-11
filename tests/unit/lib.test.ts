@@ -6,7 +6,8 @@ import { buildWhatsAppMessage, whatsappLink, WHATSAPP_NUMBER } from "@/lib/whats
 import { activeAds, nextIndex, adHref, swipeDirection } from "@/lib/ads";
 import { formatMT, sumMoney } from "@/lib/money";
 import { allowedNextStatus, humanizeError } from "@/lib/order-status";
-import { customerPaymentMethods } from "@/lib/payments";
+import { customerPaymentMethods, paymentProviders, formatMzNumber, normalizeMzNumber, isValidReference, normalizeReference, manualPaymentSteps, manualPaymentWhatsAppLines } from "@/lib/payments";
+import { orderSchema } from "@/lib/validation";
 import type { Promotion } from "@/lib/types";
 
 const promo = (p: Partial<Promotion>): Promotion => ({
@@ -164,8 +165,47 @@ describe("estados, erros e pagamentos", () => {
     expect(humanizeError("ERROR: FH:stock_insuficiente:Pão")).toBe("Sem ingredientes suficientes para: Pão");
     expect(humanizeError("boom")).toMatch(/erro/);
   });
-  it("digitais só aparecem configurados e activados", () => {
-    expect(customerPaymentMethods("entrega", { mpesa: true }).map((p) => p.id)).toEqual(["dinheiro_entrega"]);
+  it("checkout: M-Pesa e e-Mola manuais + dinheiro conforme a modalidade", () => {
+    expect(customerPaymentMethods("entrega").map((p) => p.id)).toEqual(["mpesa", "emola", "dinheiro_entrega"]);
+    expect(customerPaymentMethods("levantamento", { emola: false }).map((p) => p.id)).toEqual(["mpesa", "dinheiro_levantamento"]);
     expect(formatMT(1500)).toMatch(/1\s?500 MT/);
+  });
+  it("adaptador de API M-Pesa/e-Mola fica desligado", async () => {
+    const mp = paymentProviders().find((p) => p.id === "mpesa")!;
+    expect(mp.kind).toBe("manual");
+    expect(mp.api?.configured).toBe(false);
+    await expect(mp.api!.initiate({ orderCode: "FH-1", amount: 1, phone: "1" })).rejects.toThrow(/manual/);
+  });
+});
+
+describe("pagamento manual (número da loja)", () => {
+  it("número por defeito e formatação", () => {
+    expect(formatMzNumber(null)).toBe("85 380 6180");
+    expect(normalizeMzNumber("+258 85 380 6180")).toBe("853806180");
+    expect(normalizeMzNumber("841234567")).toBe("841234567");
+    expect(normalizeMzNumber("123")).toBe("853806180");
+  });
+  it("referência normalizada e validada como na BD", () => {
+    expect(normalizeReference(" abc 123 ")).toBe("ABC123");
+    expect(isValidReference("8C4X2ABC9")).toBe(true);
+    expect(isValidReference("ab")).toBe(false);
+    expect(isValidReference("abc!123")).toBe(false);
+  });
+  it("instruções em português com total exacto e número", () => {
+    const t = manualPaymentSteps({ method: "mpesa", total: 260, number: "853806180", name: null }).join(" ");
+    expect(t).toMatch(/M-Pesa/); expect(t).toMatch(/260 MT/); expect(t).toContain("85 380 6180"); expect(t).toContain("FUD HUB");
+  });
+  it("mensagem do WhatsApp inclui número, total e referência", () => {
+    const m = buildWhatsAppMessage({ code: "FH-9", customerName: "C", customerPhone: "1", fulfillment: "levantamento", items: [], subtotal: 100, deliveryFee: 0, total: 100,
+      paymentMethod: "M-Pesa", paymentMethodId: "emola", paymentNumber: "853806180", paymentReference: "xy 1234" });
+    expect(m).toContain("e-Mola (transferência manual)"); expect(m).toContain("85 380 6180"); expect(m).toContain("XY1234"); expect(m).toMatch(/pendente/);
+    expect(manualPaymentWhatsAppLines({ method: "mpesa", total: 50 }).join("\n")).toContain("(por indicar)");
+  });
+  it("validação do pedido exige referência para M-Pesa/e-Mola, não para dinheiro", () => {
+    const base = { idempotency_key: "12345678", channel: "app", fulfillment: "levantamento", pickup_time: "12:00",
+      customer: { name: "Ana", phone: "841234567" }, items: [{ product_id: "00000000-0000-4000-8000-000000000001", quantity: 1 }] };
+    expect(orderSchema.safeParse({ ...base, payment_method: "mpesa" }).success).toBe(false);
+    expect(orderSchema.safeParse({ ...base, payment_method: "mpesa", payment_reference: "ABC123" }).success).toBe(true);
+    expect(orderSchema.safeParse({ ...base, payment_method: "dinheiro_levantamento" }).success).toBe(true);
   });
 });

@@ -10,7 +10,7 @@ Actualizado: 2026-12-11.
 - **Admin** (`/admin`, ADMIN_EMAILS + tabela `admins`): painel com KPIs e gráfico, encomendas com filtros, produtos/categorias/opções/vídeos, stock, fichas técnicas com custo e margem, finanças, relatórios PDF/Excel, clientes, promoções, anúncios + ecrã inteiro, entrega e loja, pagamentos, notificações, actividade.
 - **Stock**: entradas (custo médio ponderado, despesa opcional), desperdício, perdas, consumo interno, ajustes; saída automática ao confirmar (nunca duas vezes), reversão no cancelamento antes da preparação, alertas de stock baixo/esgotado, bloqueio de pedidos sem ingredientes.
 - **Finanças**: fórmulas obrigatórias; vendas realizadas vs pagas vs por receber; caixa só com pagamentos confirmados.
-- **Pagamentos**: dinheiro na entrega/levantamento; interface de fornecedor com M-Pesa/e-Mola “não configurado”.
+- **Pagamentos (2026-12-11, decisão do dono)**: modo manual por defeito — M-Pesa e e-Mola por transferência para 85 380 6180 (configurável) com referência indicada pelo cliente, + dinheiro na entrega/levantamento. Admin confirma/rejeita/regista manualmente com histórico (`payment_events`); caixa actualizado uma vez. Adaptador de API desligado.
 - **Anúncios**: tabela + bucket, RLS (público vê só activos dentro das datas), carrossel leve para clientes (rotação, swipe, pontos), ecrã inteiro só no painel (Fullscreen API, wake-lock, horizontal, transições, ciclo, actualização a cada minuto, toque/Esc para sair, endereço directo `/admin/ecra`).
 - **Segurança**: RLS em todas as tabelas, funções restritas, stock/caixa/pagamentos só via funções, histórico de actividades por triggers, cabeçalhos de segurança, sem segredos no repositório.
 - **Documentação**: README (instalação, Supabase, Vercel), MANUAL, ARCHITECTURE, este STATUS.
@@ -20,8 +20,8 @@ Actualizado: 2026-12-11.
 |---|---|
 | `npm run typecheck` | ✅ sem erros |
 | `npm run lint` | ✅ 0 erros, 0 avisos |
-| `npm test` (unitários) | ✅ 28/28 — preços, promoções, arredondamento, fórmulas financeiras, períodos, stock (desconto/reversão/insuficiente), WhatsApp, anúncios, estados, pagamentos, exportação PDF/Excel |
-| `npm run test:db` (migrações em Postgres local PGlite com stub de auth/storage) | ✅ 27/27 — migrações aplicadas 2× (idempotência), seed sobre menu existente, RLS em todas as tabelas, NUMERIC, cliente não altera preços/stock/custos, admin não altera stock/caixa/pagamentos directamente, preço no servidor, idempotência, anti-abuso, levantamento, código promocional, WhatsApp, token de acompanhamento, stock automático/reversão/CMV, custo médio, caixa e pagamentos, storage, anúncios |
+| `npm test` (unitários) | ✅ 34/34 — inclui pagamento manual (número, referência, instruções, mensagem WhatsApp, validação, API desligada) — preços, promoções, arredondamento, fórmulas financeiras, períodos, stock (desconto/reversão/insuficiente), WhatsApp, anúncios, estados, pagamentos, exportação PDF/Excel |
+| `npm run test:db` (migrações em Postgres local PGlite com stub de auth/storage) | ✅ 33/33 — inclui pagamento manual M-Pesa/e-Mola (referência obrigatória/única, pendente sem caixa, confirmar uma vez, rejeitar + reenvio pelo cliente, registo manual com nota, histórico só de leitura) — migrações aplicadas 2× (idempotência), seed sobre menu existente, RLS em todas as tabelas, NUMERIC, cliente não altera preços/stock/custos, admin não altera stock/caixa/pagamentos directamente, preço no servidor, idempotência, anti-abuso, levantamento, código promocional, WhatsApp, token de acompanhamento, stock automático/reversão/CMV, custo médio, caixa e pagamentos, storage, anúncios |
 | `npm run build` | ✅ produção compilada |
 | Arranque `next start` sem Supabase | ✅ páginas públicas 200, `/admin` redirecciona para login, API valida pedidos |
 
@@ -36,5 +36,5 @@ Actualizado: 2026-12-11.
 ## Precisa de fornecedor externo / acção do proprietário
 - Supabase: criar/ligar projecto, correr migrações + seed, criar utilizadores admin, configurar URLs de redirecção.
 - Vercel: importar o repositório, variáveis de ambiente, deploy (não feito: sem autorização).
-- M-Pesa (Vodacom) e e-Mola (Movitel): contrato e credenciais oficiais; depois implementar o fornecedor real atrás de `lib/payments`.
+- M-Pesa (Vodacom) e e-Mola (Movitel): **não necessário** — o dono decidiu (2026-12-11) usar transferência manual para o próprio número. Integração por API fica desligada; só se for pedida no futuro.
 - Conteúdo: zonas e taxas de entrega, endereço de levantamento, horário, stock inicial, custos e fichas técnicas, vídeos.

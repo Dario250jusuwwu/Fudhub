@@ -6,27 +6,26 @@ export const dynamic = "force-dynamic";
 
 export default function PaymentsAdmin() {
   const providers = paymentProviders();
-  const mpesa = providers.find((p) => p.id === "mpesa")!;
-  const emola = providers.find((p) => p.id === "emola")!;
   return (
     <div className="space-y-6">
       <div className="card p-5">
-        <h2 className="text-xl font-bold mb-3">Métodos de pagamento</h2>
+        <h2 className="text-xl font-bold mb-3">Métodos de pagamento (modo manual)</h2>
         <ul className="space-y-2">
           {providers.map((p) => (
-            <li key={p.id} className="flex justify-between border-b border-white/5 pb-2">
+            <li key={p.id} className="flex justify-between gap-3 border-b border-white/5 pb-2">
               <span>{p.label}</span>
               {p.kind === "cash" ? <span className="chip bg-green-600/30 text-green-300">Activo</span>
-                : p.configured ? <span className="chip bg-brand-yellow/20 text-brand-yellow">Credenciais presentes</span>
-                : <span className="chip bg-white/10 text-white/60">Não configurado</span>}
+                : <span className="chip bg-green-600/30 text-green-300">Manual · API desligada</span>}
             </li>
           ))}
         </ul>
-        <p className="text-sm text-white/60 mt-3">M-Pesa e e-Mola só podem ser activados depois do contrato e das credenciais oficiais (variáveis MPESA_* / EMOLA_*). Nenhum pagamento é marcado como recebido sem confirmação.</p>
+        <p className="text-sm text-white/60 mt-3">O cliente transfere o total para o número da loja e escreve a referência da transacção. Confirme aqui depois de ver o dinheiro no seu M-Pesa / e-Mola. Só a confirmação entra no caixa (uma única vez).</p>
       </div>
-      <SettingsForm title="Activar pagamentos digitais para clientes" fields={[
-        { key: "payments_mpesa_enabled", label: "M-Pesa visível no checkout", type: "bool", isPublic: true, disabled: !mpesa.configured, help: mpesa.configured ? undefined : "Bloqueado: credenciais em falta." },
-        { key: "payments_emola_enabled", label: "e-Mola visível no checkout", type: "bool", isPublic: true, disabled: !emola.configured, help: emola.configured ? undefined : "Bloqueado: credenciais em falta." },
+      <SettingsForm title="Número para receber transferências" fields={[
+        { key: "payments_mobile_number", label: "Número M-Pesa / e-Mola", type: "text", isPublic: true, help: "Por defeito 853806180 (85 380 6180). Aparece no checkout e na mensagem do WhatsApp." },
+        { key: "payments_mobile_name", label: "Nome do titular mostrado ao cliente", type: "text", isPublic: true, help: "Por defeito FUD HUB." },
+        { key: "payments_mpesa_manual_enabled", label: "M-Pesa (manual) visível no checkout", type: "bool", isPublic: true },
+        { key: "payments_emola_manual_enabled", label: "e-Mola (manual) visível no checkout", type: "bool", isPublic: true },
       ]} />
       <PendingPayments />
     </div>

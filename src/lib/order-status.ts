@@ -14,7 +14,10 @@ export const WHATSAPP_LABEL: Record<WhatsAppStatus, string> = {
   nenhum: "—", iniciado: "WhatsApp iniciado", enviado: "WhatsApp enviado", confirmado: "WhatsApp confirmado",
 };
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
-  pendente: "Por receber", pago: "Pago", falhado: "Falhado", reembolsado: "Reembolsado",
+  pendente: "Pagamento pendente", pago: "Pago", falhado: "Pagamento rejeitado/falhado", reembolsado: "Reembolsado",
+};
+export const PAYMENT_RECORD_STATUS_LABEL: Record<string, string> = {
+  pendente: "Pendente", confirmado: "Confirmado", rejeitado: "Rejeitado", falhado: "Falhado", reembolsado: "Reembolsado",
 };
 export const PAYMENT_METHOD_LABEL: Record<string, string> = {
   dinheiro_entrega: "Dinheiro na entrega", dinheiro_levantamento: "Dinheiro no levantamento",
@@ -56,6 +59,11 @@ const ERRORS: Record<string, string> = {
   referencia_obrigatoria: "Indique a referência da transacção.",
   quantidade_superior_ao_stock: "A quantidade é superior ao stock disponível.",
   encomenda_cancelada: "A encomenda está cancelada.",
+  referencia_invalida: "Referência inválida (use 4 a 40 letras ou números).",
+  referencia_ja_usada: "Esta referência já foi usada noutro pedido.",
+  pagamento_nao_encontrado: "Pagamento não encontrado.",
+  pagamento_nao_pendente: "Este pagamento já não está pendente.",
+  encomenda_nao_encontrada: "Pedido não encontrado.",
 };
 
 /** Converte "FH:codigo:detalhe,..." em mensagens legíveis em português. */

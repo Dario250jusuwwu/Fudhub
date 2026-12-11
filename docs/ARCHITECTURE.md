@@ -57,7 +57,12 @@ Fórmulas em `lib/finance.ts` (testadas): receita = vendas válidas; CMV = soma 
 - Segredos apenas em variáveis de ambiente; `SUPABASE_SERVICE_ROLE_KEY` só no servidor.
 
 ## Pagamentos
-`lib/payments` define a interface `PaymentProvider`. Dinheiro está activo; M-Pesa/e-Mola ficam “não configurado” até existirem as variáveis e serem activados no painel. A integração real (pedido C2B + callback que confirma o pagamento) deve ser implementada atrás desta interface e só ela pode marcar `confirmado`.
+Modo **manual** (por defeito, decisão do dono 2026-12-11). `lib/payments` (`manual.ts`) tem número/nome por defeito, normalização e validação da referência (igual à BD) e as instruções/linhas de WhatsApp.
+- `create_order` aceita `payment_method` = `mpesa`/`emola` (se `payments_<m>_manual_enabled` ≠ false) com `payment_reference` obrigatória (4–40 `A-Z0-9.-/`, única entre pagamentos pendentes/confirmados do mesmo método) e `payment_sender` opcional. Cria `payments` pendente + `payment_events` + notificação.
+- `admin_confirm_payment` (mesma assinatura) usa a referência do cliente se o admin não indicar outra, regista evento, marca pago e cria **uma** entrada de caixa (`on conflict (payment_id)`).
+- `admin_reject_payment(payment_id, motivo)` → `rejeitado`, encomenda `falhado`, sem caixa. `submit_payment_reference(code, token, ref, sender)` deixa o cliente reenviar. `admin_register_payment(order, método, ref, nota)` regista pagamentos fora do site.
+- `payment_events`: histórico só de leitura (RLS admin), escrito pelas funções.
+- O adaptador de API (`api.initiate`) existe mas está desligado (`PAYMENTS_API_ENABLED` + credenciais); nunca marca pago.
 
 ## Media
 Imagens WebP optimizadas em `public/products` (posters dos 9 produtos e hero). `ProductMedia` usa `<video autoplay muted loop playsInline>` quando o produto tem vídeo; senão mostra o poster com movimento suave (Ken Burns, desligado com `prefers-reduced-motion`). Não se afirma que existe vídeo quando não existe.

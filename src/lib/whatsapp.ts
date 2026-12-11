@@ -1,4 +1,5 @@
 import { formatMT } from "./money";
+import { isManualMethod, manualPaymentWhatsAppLines } from "./payments/manual";
 
 export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "258853806180").replace(/\D/g, "");
 
@@ -9,6 +10,8 @@ export interface WhatsAppOrder {
   zoneName?: string | null; bairro?: string | null; address?: string | null; referencePoint?: string | null;
   deliveryInstructions?: string | null; pickupTime?: string | null; pickupAddress?: string | null;
   notes?: string | null; paymentMethod?: string | null; trackingUrl?: string | null;
+  /** id do método (mpesa/emola/dinheiro_*) para incluir instruções de transferência manual */
+  paymentMethodId?: string | null; paymentNumber?: string | null; paymentName?: string | null; paymentReference?: string | null;
 }
 
 export function buildWhatsAppMessage(o: WhatsAppOrder): string {
@@ -36,7 +39,9 @@ export function buildWhatsAppMessage(o: WhatsAppOrder): string {
     if (o.pickupTime) L.push(`Hora pretendida: ${o.pickupTime}`);
     if (o.pickupAddress) L.push(`Local: ${o.pickupAddress}`);
   }
-  if (o.paymentMethod) L.push(`Pagamento: ${o.paymentMethod}`);
+  if (isManualMethod(o.paymentMethodId)) {
+    L.push("", ...manualPaymentWhatsAppLines({ method: o.paymentMethodId, total: o.total, number: o.paymentNumber, name: o.paymentName, reference: o.paymentReference }));
+  } else if (o.paymentMethod) L.push(`Pagamento: ${o.paymentMethod}`);
   if (o.notes) L.push("", `*Observações:* ${o.notes}`);
   if (o.trackingUrl) L.push("", `Acompanhar: ${o.trackingUrl}`);
   return L.join("\n");

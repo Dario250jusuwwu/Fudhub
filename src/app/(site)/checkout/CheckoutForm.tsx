@@ -7,19 +7,23 @@ import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import type { DeliveryZone, Fulfillment } from "@/lib/types";
 import { formatMT } from "@/lib/money";
 import { humanizeError } from "@/lib/order-status";
+import { formatMzNumber, isManualMethod, isValidReference, manualPaymentSteps, normalizeReference } from "@/lib/payments/manual";
 
 interface ServerQuote { ok: boolean; errors: string[]; subtotal: number; discount: number; delivery_fee: number; total: number; eta_minutes: number | null; items: Array<{ product_name: string; quantity: number; unit_price: number; line_total: number }> }
 type Method = { id: string; label: string };
 
-export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions, storeOpen, configured }: {
+export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions, storeOpen, configured, paymentNumber, paymentName }: {
   zones: DeliveryZone[]; methods: Record<Fulfillment, Method[]>;
   pickupAddress: string | null; pickupInstructions: string | null; storeOpen: boolean; configured: boolean;
+  paymentNumber: string | null; paymentName: string | null;
 }) {
   const router = useRouter();
   const { lines, ready, clear } = useCart();
   const [mode, setMode] = useState<Fulfillment>(zones.length ? "entrega" : "levantamento");
   const [f, setF] = useState({ name: "", phone: "", zone_id: "", bairro: "", address: "", reference_point: "", delivery_instructions: "", pickup_time: "", notes: "", promo_code: "" });
   const [method, setMethod] = useState<string>("");
+  const [payRef, setPayRef] = useState("");
+  const [paySender, setPaySender] = useState("");
   const [quote, setQuote] = useState<ServerQuote | null>(null);
   const [busy, setBusy] = useState<false | "app" | "whatsapp">(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +31,7 @@ export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions
   if (!keyRef.current && typeof crypto !== "undefined") keyRef.current = crypto.randomUUID();
 
   useEffect(() => { try { const saved = JSON.parse(localStorage.getItem("fudhub-customer") ?? "{}"); setF((x) => ({ ...x, name: saved.name ?? "", phone: saved.phone ?? "" })); } catch { /* */ } }, []);
-  useEffect(() => { setMethod(methods[mode][0]?.id ?? ""); }, [mode, methods]);
+  useEffect(() => { setMethod((m) => (methods[mode].some((x) => x.id === m) ? m : methods[mode][0]?.id ?? "")); }, [mode, methods]);
 
   const items = useMemo(() => lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, options: l.options, notes: l.notes })), [lines]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -62,6 +66,8 @@ export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions
         reference_point: mode === "entrega" ? f.reference_point : null, delivery_instructions: mode === "entrega" ? f.delivery_instructions : null,
         pickup_time: mode === "levantamento" ? f.pickup_time : null, notes: f.notes || null,
         promo_code: f.promo_code || null, payment_method: method,
+        payment_reference: isManualMethod(method) ? normalizeReference(payRef) : null,
+        payment_sender: isManualMethod(method) ? paySender || null : null,
       }) });
       const data = await res.json();
       if (!res.ok || !data.ok) { setError(data.error ?? "Não foi possível registar o pedido."); return; }
@@ -72,7 +78,9 @@ export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions
     } finally { setBusy(false); }
   }
 
+  const manual = isManualMethod(method);
   const canSubmit = storeOpen && configured && quote?.ok && f.name.trim().length >= 2 && f.phone.replace(/\D/g, "").length >= 8 && method &&
+    (!manual || isValidReference(payRef)) &&
     (mode === "entrega" ? f.zone_id && f.address.trim().length >= 3 : f.pickup_time);
 
   return (
@@ -115,12 +123,34 @@ export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions
         )}
         <div className="sm:col-span-2"><label className="label" htmlFor="notes">Observações</label><textarea id="notes" className="input" rows={2} maxLength={500} value={f.notes} onChange={set("notes")} /></div>
         <div><label className="label" htmlFor="promo">Código promocional</label><input id="promo" className="input uppercase" value={f.promo_code} onChange={set("promo_code")} /></div>
-        <div><label className="label" htmlFor="pay">Pagamento</label>
-          <select id="pay" className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
-            {methods[mode].map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </select>
-          <p className="text-xs text-white/50 mt-1">M-Pesa e e-Mola: disponíveis quando a integração oficial estiver activa.</p>
+      </fieldset>
+
+      <fieldset className="card p-4 space-y-3">
+        <legend className="label px-1">Pagamento</legend>
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
+          {methods[mode].map((m) => (
+            <button type="button" key={m.id} role="radio" aria-checked={method === m.id} onClick={() => setMethod(m.id)}
+              className={`btn text-sm ${method === m.id ? "bg-brand-red text-white" : "border border-white/20"}`}>{m.label}</button>
+          ))}
         </div>
+        {manual && isManualMethod(method) && (
+          <div className="rounded-xl border border-brand-yellow/40 bg-brand-yellow/5 p-3 space-y-3">
+            <p className="font-semibold">Como pagar por {method === "mpesa" ? "M-Pesa" : "e-Mola"}</p>
+            <ol className="list-decimal pl-5 text-sm space-y-1">
+              {manualPaymentSteps({ method, total: quote?.total ?? 0, number: paymentNumber, name: paymentName }).map((t, i) => <li key={i}>{quote ? t : t.replace(/exactamente .*? para/, "exactamente o total para")}</li>)}
+            </ol>
+            <p className="text-lg font-black text-brand-yellow">Número: {formatMzNumber(paymentNumber)} · Total: {quote ? formatMT(quote.total) : "…"}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="label" htmlFor="payref">Referência / ID da transacção *</label>
+                <input id="payref" className="input uppercase" autoComplete="off" maxLength={60} placeholder="ex.: 8C4X2ABC9" value={payRef} onChange={(e) => setPayRef(e.target.value)} />
+                {payRef && !isValidReference(payRef) && <p className="text-xs text-brand-red mt-1">Use 4 a 40 letras ou números.</p>}</div>
+              <div><label className="label" htmlFor="paysender">Número que enviou (opcional)</label>
+                <input id="paysender" className="input" type="tel" inputMode="tel" placeholder="84 123 4567" maxLength={20} value={paySender} onChange={(e) => setPaySender(e.target.value)} /></div>
+            </div>
+            <p className="text-xs text-white/60">O pedido fica com <b>pagamento pendente</b> até a FUD HUB confirmar a transferência.</p>
+          </div>
+        )}
+        {!manual && method && <p className="text-sm text-white/70">Paga em dinheiro {mode === "entrega" ? "ao estafeta, na entrega" : "no balcão, ao levantar"}.</p>}
       </fieldset>
 
       <section className="card p-4 space-y-1" aria-live="polite">

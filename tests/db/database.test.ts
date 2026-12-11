@@ -134,12 +134,15 @@ describe("encomendas e preços no servidor", () => {
     expect(b.order_id).toBe(a.order_id);
     expect((await one("select count(*)::int n from orders where idempotency_key=$1", [p.idempotency_key]))!.n).toBe(1);
   });
-  it("rejeita zona inexistente, produto indisponível e pagamento digital não configurado", async () => {
+  it("rejeita zona inexistente, produto indisponível e método de pagamento desactivado", async () => {
     await expectError(createOrder("anon", payload({ zone_id: "00000000-0000-0000-0000-000000000000" })), /zona_invalida/);
     await as(db, ADMIN, "update products set available=false where id=$1", [ids.fries]);
     await expectError(createOrder("anon", payload({ items: [{ product_id: ids.fries, quantity: 1 }] })), /produto_indisponivel/);
     await as(db, ADMIN, "update products set available=true where id=$1", [ids.fries]);
-    await expectError(createOrder("anon", payload({ payment_method: "mpesa" })), /metodo_pagamento_indisponivel/);
+    await as(db, ADMIN, "update settings set value='false'::jsonb where key='payments_mpesa_manual_enabled'");
+    await expectError(createOrder("anon", payload({ payment_method: "mpesa", payment_reference: "ABC123XYZ" })), /metodo_pagamento_indisponivel/);
+    await as(db, ADMIN, "update settings set value='true'::jsonb where key='payments_mpesa_manual_enabled'");
+    await expectError(createOrder("anon", payload({ payment_method: "cartao" })), /metodo_pagamento_indisponivel/);
   });
   it("levantamento usa endereço configurado e não cobra taxa", async () => {
     const r = await createOrder("anon", payload({ fulfillment: "levantamento", zone_id: null, address: null, pickup_time: "12:30", payment_method: "dinheiro_levantamento" }));
@@ -248,6 +251,85 @@ describe("pagamentos e caixa", () => {
   it("despesas geram saída de caixa", async () => {
     await as(db, ADMIN, "insert into expenses (description, category, amount) values ('Energia Dez', 'energia', 1500)");
     expect((await one("select direction, amount::text a from cash_movements where description='Energia Dez'"))!).toEqual({ direction: "saida", a: "1500.00" });
+  });
+});
+
+describe("pagamento manual M-Pesa / e-Mola (número da loja)", () => {
+  const ref = () => "MP" + Math.random().toString(36).slice(2, 10).toUpperCase();
+  async function cash(orderId: string) {
+    return (await one("select count(*)::int n, coalesce(sum(cm.amount),0)::text s from cash_movements cm join payments p on p.id=cm.payment_id where p.order_id=$1", [orderId]))!;
+  }
+  it("definições por defeito: modo manual, número 853806180, M-Pesa e e-Mola activos", async () => {
+    const rows = await as<Row>(db, "anon", "select key, value from settings where key like 'payments_%' order by key");
+    const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    expect(m.payments_mode).toBe("manual");
+    expect(m.payments_mobile_number).toBe("853806180");
+    expect(m.payments_mobile_name).toBe("FUD HUB");
+    expect(m.payments_mpesa_manual_enabled).toBe(true);
+    expect(m.payments_emola_manual_enabled).toBe(true);
+    expect(m.payments_mpesa_enabled).toBe(false); // adaptador de API continua desligado
+  });
+  it("checkout M-Pesa exige referência e fica com pagamento pendente (sem entrar no caixa)", async () => {
+    await expectError(createOrder("anon", payload({ payment_method: "mpesa" })), /referencia_obrigatoria/);
+    await expectError(createOrder("anon", payload({ payment_method: "mpesa", payment_reference: "a!" })), /referencia_invalida/);
+    const r = await createOrder("anon", payload({ payment_method: "mpesa", payment_reference: " abc 12345 ", payment_sender: "84 111 2222" }));
+    expect(r.payment_status).toBe("pendente");
+    expect(r.payment_reference).toBe("ABC12345");
+    const p = (await one("select status, provider_ref, sender_phone, amount::text a, source from payments where order_id=$1", [r.order_id]))!;
+    expect(p).toEqual({ status: "pendente", provider_ref: "ABC12345", sender_phone: "841112222", a: "260.00", source: "checkout" });
+    expect((await cash(r.order_id)).n).toBe(0);
+    expect((await one("select count(*)::int n from notifications where kind='pagamento_pendente' and order_id=$1", [r.order_id]))!.n).toBe(1);
+    // a mesma referência não pode ser usada noutra encomenda
+    await expectError(createOrder("anon", payload({ payment_method: "mpesa", payment_reference: "ABC12345" })), /referencia_ja_usada/);
+  });
+  it("e-Mola: admin confirma → pago, caixa actualizado uma vez, histórico registado", async () => {
+    const r = await createOrder("anon", payload({ payment_method: "emola", payment_reference: ref() }));
+    const pay = (await one("select id from payments where order_id=$1", [r.order_id]))!;
+    await as(db, ADMIN, "select admin_confirm_payment($1)", [r.order_id]);
+    await as(db, ADMIN, "select admin_confirm_payment($1)", [r.order_id]);
+    expect(await cash(r.order_id)).toEqual({ n: 1, s: "260.00" });
+    expect((await one("select payment_status from orders where id=$1", [r.order_id]))!.payment_status).toBe("pago");
+    const ev = (await as<Row>(db, ADMIN, "select from_status, to_status from payment_events where payment_id=$1 order by id", [pay.id]));
+    expect(ev.map((e) => `${e.from_status ?? "-"}>${e.to_status}`)).toEqual(["->pendente", "pendente>confirmado"]);
+  });
+  it("admin rejeita → falhado, sem caixa; cliente reenvia referência e admin confirma", async () => {
+    const r = await createOrder("anon", payload({ payment_method: "mpesa", payment_reference: ref() }));
+    const pay = (await one("select id from payments where order_id=$1", [r.order_id]))!;
+    await expectError(as(db, USER, "select admin_reject_payment($1,'x')", [pay.id]), /sem_permissao/);
+    await as(db, ADMIN, "select admin_reject_payment($1,'Referência não encontrada')", [pay.id]);
+    await as(db, ADMIN, "select admin_reject_payment($1,'de novo')", [pay.id]); // idempotente
+    expect((await one("select status, reject_reason from payments where id=$1", [pay.id]))!).toEqual({ status: "rejeitado", reject_reason: "Referência não encontrada" });
+    expect((await one("select payment_status from orders where id=$1", [r.order_id]))!.payment_status).toBe("falhado");
+    expect((await cash(r.order_id)).n).toBe(0);
+    const o = (await one("select code, tracking_token from orders where id=$1", [r.order_id]))!;
+    await expectError(as(db, "anon", "select submit_payment_reference($1, gen_random_uuid(), 'NEWREF123')", [o.code]), /encomenda_nao_encontrada/);
+    const newRef = ref();
+    await as(db, "anon", "select submit_payment_reference($1,$2,$3,'+258 84 000 1111')", [o.code, o.tracking_token, newRef]);
+    const t = (await as<Row>(db, "anon", "select get_order_tracking($1,$2) t", [o.code, o.tracking_token]))[0].t;
+    expect(t.payment_status).toBe("pendente");
+    expect(t.payment).toMatchObject({ status: "pendente", reference: newRef });
+    await as(db, ADMIN, "select admin_confirm_payment($1)", [r.order_id]);
+    expect(await cash(r.order_id)).toEqual({ n: 1, s: "260.00" });
+    expect((await one("select provider_ref from payments where order_id=$1 and status='confirmado'", [r.order_id]))!.provider_ref).toBe(newRef);
+    const confirmed = (await one("select id from payments where order_id=$1 and status='confirmado'", [r.order_id]))!;
+    await expectError(as(db, ADMIN, "select admin_reject_payment($1,'tarde')", [confirmed.id]), /pagamento_nao_pendente/);
+  });
+  it("admin regista pagamento manual (dinheiro ou WhatsApp) com nota; caixa uma vez", async () => {
+    const r = await createOrder("anon", payload());
+    await expectError(as(db, ADMIN, "select admin_register_payment($1,'mpesa',null,'pago por WhatsApp')", [r.order_id]), /referencia_obrigatoria/);
+    await as(db, ADMIN, "select admin_register_payment($1,'mpesa','wa-777','pago por WhatsApp')", [r.order_id]);
+    await as(db, ADMIN, "select admin_register_payment($1,'mpesa','wa-777','repetido')", [r.order_id]);
+    expect(await cash(r.order_id)).toEqual({ n: 1, s: "260.00" });
+    const p = (await one("select method, provider_ref, note from payments where order_id=$1 and status='confirmado'", [r.order_id]))!;
+    expect(p).toEqual({ method: "mpesa", provider_ref: "WA-777", note: "pago por WhatsApp" });
+    expect((await one("select payment_method from orders where id=$1", [r.order_id]))!.payment_method).toBe("mpesa");
+  });
+  it("histórico e pagamentos só mudam pelas funções; anónimo não lê histórico", async () => {
+    await expectError(as(db, "anon", "select * from payment_events"), /permission denied/);
+    await expectError(as(db, ADMIN, "insert into payment_events (payment_id, order_id, to_status) select id, order_id, 'x' from payments limit 1"), /permission denied/);
+    await expectError(as(db, ADMIN, "update payments set status='confirmado'"), /permission denied/);
+    await expectError(as(db, "anon", "select admin_register_payment(gen_random_uuid(),'outro',null,null)"), /permission denied/);
+    expect(await as(db, USER, "select * from payment_events")).toEqual([]);
   });
 });
 

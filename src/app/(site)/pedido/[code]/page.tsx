@@ -11,7 +11,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const cat = await getCatalog();
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <OrderTracker code={code} token={sp.t ?? ""} showWhatsApp={sp.wa === "1"} pickupAddress={cat.settings.pickup_address} />
+      <OrderTracker code={code} token={sp.t ?? ""} showWhatsApp={sp.wa === "1"} pickupAddress={cat.settings.pickup_address}
+        paymentNumber={cat.settings.payments_mobile_number} paymentName={cat.settings.payments_mobile_name} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidReference } from "./payments/manual";
 
 const item = z.object({
   product_id: z.string().uuid(),
@@ -25,9 +26,19 @@ export const orderSchema = quoteSchema.extend({
   pickup_time: z.string().max(40).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
   payment_method: z.enum(["dinheiro_entrega", "dinheiro_levantamento", "mpesa", "emola"]),
+  payment_reference: z.string().trim().max(60).optional().nullable(),
+  payment_sender: z.string().trim().max(20).regex(/^[+\d\s-]*$/).optional().nullable(),
 }).superRefine((v, ctx) => {
+  if ((v.payment_method === "mpesa" || v.payment_method === "emola") && !isValidReference(v.payment_reference))
+    ctx.addIssue({ code: "custom", message: "Escreva a referência da transacção (4 a 40 letras/números).", path: ["payment_reference"] });
   if (v.fulfillment === "entrega" && !v.zone_id) ctx.addIssue({ code: "custom", message: "Escolha a zona de entrega.", path: ["zone_id"] });
   if (v.fulfillment === "entrega" && (!v.address || v.address.trim().length < 3)) ctx.addIssue({ code: "custom", message: "Indique o endereço.", path: ["address"] });
   if (v.fulfillment === "levantamento" && !v.pickup_time) ctx.addIssue({ code: "custom", message: "Indique a hora pretendida.", path: ["pickup_time"] });
 });
 export type OrderInput = z.infer<typeof orderSchema>;
+
+export const paymentReferenceSchema = z.object({
+  code: z.string().regex(/^FH-\d+$/), t: z.string().uuid(),
+  reference: z.string().trim().max(60).refine(isValidReference, "Referência inválida."),
+  sender: z.string().trim().max(20).regex(/^[+\d\s-]*$/).optional().nullable(),
+});

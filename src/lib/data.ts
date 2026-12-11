@@ -7,10 +7,14 @@ export interface PublicSettings {
   contact_phone: string | null; contact_address: string | null; store_open: boolean;
   hero_video_mp4: string | null; hero_video_webm: string | null;
   payments_mpesa_enabled: boolean; payments_emola_enabled: boolean;
+  payments_mpesa_manual_enabled: boolean; payments_emola_manual_enabled: boolean;
+  payments_mobile_number: string | null; payments_mobile_name: string | null; payments_mode: string | null;
 }
 const EMPTY_SETTINGS: PublicSettings = {
   pickup_address: null, pickup_instructions: null, opening_hours: null, contact_phone: null, contact_address: null,
   store_open: true, hero_video_mp4: null, hero_video_webm: null, payments_mpesa_enabled: false, payments_emola_enabled: false,
+  payments_mpesa_manual_enabled: true, payments_emola_manual_enabled: true,
+  payments_mobile_number: "853806180", payments_mobile_name: "FUD HUB", payments_mode: "manual",
 };
 
 export interface Catalog {

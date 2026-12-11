@@ -58,7 +58,11 @@ function OrdersInner() {
   }
   async function confirmPayment(o: Order) {
     let ref: string | null = null;
-    if (o.payment_method === "mpesa" || o.payment_method === "emola") { ref = prompt("Referência da transacção:"); if (!ref) return; }
+    if (o.payment_method === "mpesa" || o.payment_method === "emola") {
+      ref = prompt("Referência da transacção (deixe vazio para usar a que o cliente indicou):", "");
+      if (ref === null) return;
+      ref = ref.trim() || null;
+    }
     if (!confirm(`Confirmar que recebeu ${formatMT(o.total)}?`)) return;
     const { error } = await sb.rpc("admin_confirm_payment", { p_order_id: o.id, p_method: o.payment_method, p_reference: ref });
     setMsg(error ? humanizeError(error.message) : "Pagamento registado no caixa."); load();

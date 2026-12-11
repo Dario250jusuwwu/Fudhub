@@ -6,6 +6,7 @@ import { buildWhatsAppMessage, whatsappLink } from "@/lib/whatsapp";
 import { formatMT } from "@/lib/money";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, STATUS_LABEL, WHATSAPP_LABEL } from "@/lib/order-status";
 import type { OrderStatus, WhatsAppStatus, PaymentStatus } from "@/lib/types";
+import { formatMzNumber, isManualMethod, isValidReference, manualPaymentSteps } from "@/lib/payments/manual";
 
 interface Tracking {
   code: string; status: OrderStatus; whatsapp_status: WhatsAppStatus; fulfillment: "entrega" | "levantamento"; channel: string;
@@ -14,10 +15,16 @@ interface Tracking {
   delivery_fee: number; total: number; payment_method: string; payment_status: PaymentStatus; created_at: string;
   items: Array<{ product_name: string; quantity: number; unit_price: number; line_total: number; options: string[]; notes: string | null }>;
   history: Array<{ status: OrderStatus; at: string }>;
+  payment: { status: string; reference: string | null; reject_reason: string | null } | null;
 }
 
-export function OrderTracker({ code, token, showWhatsApp, pickupAddress }: { code: string; token: string; showWhatsApp: boolean; pickupAddress: string | null }) {
+export function OrderTracker({ code, token, showWhatsApp, pickupAddress, paymentNumber, paymentName }: {
+  code: string; token: string; showWhatsApp: boolean; pickupAddress: string | null; paymentNumber: string | null; paymentName: string | null;
+}) {
   const [o, setO] = useState<Tracking | null>(null);
+  const [newRef, setNewRef] = useState("");
+  const [newSender, setNewSender] = useState("");
+  const [refMsg, setRefMsg] = useState<string | null>(null);
   const [err, setErr] = useState(false);
   const last = useRef<string | null>(null);
   const load = useCallback(async () => {
@@ -41,10 +48,21 @@ export function OrderTracker({ code, token, showWhatsApp, pickupAddress }: { cod
     subtotal: Number(o.subtotal), discount: Number(o.discount), deliveryFee: Number(o.delivery_fee), total: Number(o.total),
     zoneName: o.zone_name, bairro: o.bairro, address: o.address, referencePoint: o.reference_point,
     pickupTime: o.pickup_time, pickupAddress, notes: o.notes, paymentMethod: PAYMENT_METHOD_LABEL[o.payment_method],
+    paymentMethodId: o.payment_method, paymentNumber, paymentName, paymentReference: o.payment?.reference ?? null,
     trackingUrl: typeof window !== "undefined" ? window.location.href.replace(/&wa=1/, "") : null,
   });
   const steps: OrderStatus[] = o.fulfillment === "entrega" ? ["recebido", "confirmado", "em_preparacao", "saiu_entrega", "concluido"] : ["recebido", "confirmado", "em_preparacao", "pronto", "concluido"];
   const reached = new Set(o.history.map((h) => h.status));
+
+  async function sendRef(e: React.FormEvent) {
+    e.preventDefault(); setRefMsg(null);
+    const r = await fetch("/api/orders/payment-reference", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, t: token, reference: newRef, sender: newSender || null }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    setRefMsg(r?.ok && d.ok ? "Referência enviada. Aguarde a confirmação." : d.error ?? "Não foi possível enviar.");
+    if (r?.ok) { setNewRef(""); load(); }
+  }
+  const manualPay = isManualMethod(o.payment_method) && o.payment_status !== "pago" && o.status !== "cancelado";
+  const needsRef = manualPay && (o.payment_status === "falhado" || !o.payment?.reference || o.payment?.status === "rejeitado");
 
   async function markSent() {
     await fetch("/api/orders/whatsapp-sent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, t: token }) });
@@ -66,6 +84,25 @@ export function OrderTracker({ code, token, showWhatsApp, pickupAddress }: { cod
           <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" className="btn bg-[#25D366] text-white w-full text-lg"><WhatsAppIcon /> Abrir WhatsApp com o pedido</a>
           {o.whatsapp_status === "iniciado" && <button className="btn-ghost w-full" onClick={markSent}>Já enviei a mensagem</button>}
           {o.whatsapp_status === "enviado" && <p className="text-sm text-white/70">Mensagem marcada como enviada. Aguarde a confirmação da loja.</p>}
+        </div>
+      )}
+
+      {manualPay && isManualMethod(o.payment_method) && (
+        <div className="card p-4 border-brand-yellow/50 space-y-2">
+          <p className="font-semibold">{o.payment_status === "falhado" ? "Pagamento não confirmado" : "Pagamento pendente"}</p>
+          {o.payment?.status === "rejeitado" && <p className="text-sm text-brand-red">A FUD HUB não encontrou a transferência{o.payment.reject_reason ? `: ${o.payment.reject_reason}` : ""}. Verifique e indique a referência correcta.</p>}
+          {!needsRef && <p className="text-sm text-white/70">Referência <b>{o.payment?.reference}</b> recebida. A FUD HUB vai confirmar a transferência para {formatMzNumber(paymentNumber)}.</p>}
+          {needsRef && (
+            <>
+              <ol className="list-decimal pl-5 text-sm space-y-1">{manualPaymentSteps({ method: o.payment_method, total: Number(o.total), number: paymentNumber, name: paymentName }).map((t, i) => <li key={i}>{t}</li>)}</ol>
+              <form onSubmit={sendRef} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <input className="input uppercase" placeholder="Referência / ID" aria-label="Referência da transacção" maxLength={60} value={newRef} onChange={(e) => setNewRef(e.target.value)} />
+                <input className="input" type="tel" placeholder="Número que enviou (opcional)" aria-label="Número que enviou" maxLength={20} value={newSender} onChange={(e) => setNewSender(e.target.value)} />
+                <button className="btn-red" disabled={!isValidReference(newRef)}>Enviar</button>
+              </form>
+            </>
+          )}
+          {refMsg && <p className="text-sm text-brand-yellow">{refMsg}</p>}
         </div>
       )}
 

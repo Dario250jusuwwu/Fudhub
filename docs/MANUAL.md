@@ -44,7 +44,11 @@ Nada é inventado pelo sistema: enquanto não configurar, o site mostra “a def
 ## 7. Clientes, promoções e pagamentos
 - **Clientes**: registados automaticamente ao encomendar (por telefone). Veja histórico, frequência e clientes recorrentes (⭐ 3+ pedidos). Endereços guardados em *Endereços autorizados*.
 - **Promoções**: desconto %, desconto fixo, combo a preço fixo, oferta especial; com datas, limite de usos, subtotal mínimo e código opcional (sem código = automática).
-- **Pagamentos**: dinheiro na entrega/levantamento já funciona. M-Pesa e e-Mola aparecem como “não configurado” até haver credenciais oficiais.
+- **Pagamentos**: o cliente escolhe M-Pesa, e-Mola ou dinheiro na entrega/levantamento. Para M-Pesa/e-Mola ele transfere o total para o seu número **85 380 6180 (FUD HUB)** e escreve a referência da transacção; o pedido fica com **pagamento pendente**.
+  - Em **Pagamentos → Pendente** vê a referência, o valor, o método e o número que enviou. Abra o seu M-Pesa/e-Mola, procure a transferência com essa referência e esse valor, e carregue em **Confirmar** (entra no caixa uma só vez) ou **Rejeitar** com o motivo (o cliente vê-o e pode enviar outra referência).
+  - **Histórico** mostra todas as mudanças de estado do pagamento.
+  - **Registar pagamento manualmente**: para um pedido pago em dinheiro ou combinado pelo WhatsApp, escreva o código (FH-…), o método, a referência (obrigatória para M-Pesa/e-Mola) e uma nota.
+  - Pode mudar o número e o nome mostrados ao cliente, ou esconder M-Pesa/e-Mola do checkout, no topo da página Pagamentos.
 
 ## 8. Anúncios
 - **Anúncios** → *+ Adicionar*: imagem ou vídeo (ideal horizontal 16:9), título, ligação (produto, promoção ou URL), ordem, duração no ecrã, início/fim e activo.
