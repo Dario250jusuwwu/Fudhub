@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+body { @apply bg-brand-black text-white font-sans antialiased; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-bold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none min-h-[44px]; }
+  .btn-red { @apply btn bg-brand-red text-white hover:bg-brand-redDark shadow-lg shadow-brand-red/30; }
+  .btn-yellow { @apply btn bg-brand-yellow text-brand-black hover:brightness-95; }
+  .btn-ghost { @apply btn border border-white/20 text-white hover:bg-white/10; }
+  .btn-sm { @apply px-3 py-2 min-h-[36px] text-sm; }
+  .card { @apply rounded-2xl bg-brand-ink border border-white/10; }
+  .input { @apply w-full rounded-xl bg-brand-coal border border-white/15 px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-brand-red min-h-[44px]; }
+  .label { @apply block text-sm font-semibold text-white/80 mb-1; }
+  .h-display { @apply font-display uppercase tracking-tight; }
+  .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply text-left font-semibold text-white/60 px-3 py-2 border-b border-white/10 whitespace-nowrap; }
+  .tbl td { @apply px-3 py-2 border-b border-white/5 align-top; }
+}
+
+.brush-red { background: radial-gradient(120% 60% at 100% 0%, rgba(227,18,27,.35), transparent 60%), radial-gradient(80% 50% at 0% 100%, rgba(227,18,27,.25), transparent 60%); }
+@media (prefers-reduced-motion: reduce) { .animate-kenburns { animation: none !important; } }
