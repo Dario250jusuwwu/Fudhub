@@ -4,15 +4,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
-import type { DeliveryZone, Fulfillment, Product } from "@/lib/types";
+import type { DeliveryZone, Fulfillment } from "@/lib/types";
 import { formatMT } from "@/lib/money";
 import { humanizeError } from "@/lib/order-status";
 
 interface ServerQuote { ok: boolean; errors: string[]; subtotal: number; discount: number; delivery_fee: number; total: number; eta_minutes: number | null; items: Array<{ product_name: string; quantity: number; unit_price: number; line_total: number }> }
 type Method = { id: string; label: string };
 
-export function CheckoutForm({ products, zones, methods, pickupAddress, pickupInstructions, storeOpen, configured }: {
-  products: Product[]; zones: DeliveryZone[]; methods: Record<Fulfillment, Method[]>;
+export function CheckoutForm({ zones, methods, pickupAddress, pickupInstructions, storeOpen, configured }: {
+  zones: DeliveryZone[]; methods: Record<Fulfillment, Method[]>;
   pickupAddress: string | null; pickupInstructions: string | null; storeOpen: boolean; configured: boolean;
 }) {
   const router = useRouter();

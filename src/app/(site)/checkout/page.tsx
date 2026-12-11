@@ -16,7 +16,7 @@ export default async function CheckoutPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="h-display text-4xl mb-6">Finalizar pedido</h1>
-      <CheckoutForm products={cat.products} zones={cat.zones} methods={methods}
+      <CheckoutForm zones={cat.zones} methods={methods}
         pickupAddress={cat.settings.pickup_address} pickupInstructions={cat.settings.pickup_instructions}
         storeOpen={cat.settings.store_open} configured={cat.configured} />
     </div>
